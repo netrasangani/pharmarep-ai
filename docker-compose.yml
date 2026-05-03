@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: pharmarep_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pharmarep}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pharmarep123}
+      POSTGRES_DB: ${POSTGRES_DB:-pharmarep_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/sql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-pharmarep} -d ${POSTGRES_DB:-pharmarep_db}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pharmarep_api
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pharmarep}:${POSTGRES_PASSWORD:-pharmarep123}@postgres:5432/${POSTGRES_DB:-pharmarep_db}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    restart: on-failure
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: pharmarep_frontend
+    env_file:
+      - .env
+    environment:
+      API_BASE_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      - api
+    volumes:
+      - ./frontend:/app
+    restart: on-failure
+
+volumes:
+  postgres_data:
